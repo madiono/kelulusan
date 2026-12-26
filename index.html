@@ -132,7 +132,7 @@
   <div id="toast-container" class="no-print fixed top-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 max-w-sm ml-auto pointer-events-none"></div>
 
   <!-- ==================== LOADING OVERLAY ==================== -->
-  <div id="loading-overlay" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/45 backdrop-blur-sm px-4">
+  <div id="loading-overlay" class="no-print fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/45 backdrop-blur-sm px-4">
     <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-xs w-full text-center border border-slate-100">
       <div class="relative mx-auto w-14 h-14 mb-4">
         <div class="absolute inset-0 rounded-full border-4 border-blue-100"></div>
@@ -702,7 +702,7 @@
   </main>
 
   <!-- ==================== MODAL LOGIN PIN ADMIN ==================== -->
-  <div id="modal-admin-login" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+  <div id="modal-admin-login" class="no-print fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
     <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 animate-fade-up">
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-lg font-extrabold text-academic-900">Masuk Panel Admin</h3>
@@ -710,10 +710,18 @@
       </div>
       <p class="text-xs text-slate-500 mb-4">Masukkan PIN Operator/Panitia Kelulusan. <span class="text-academic-600 font-semibold">(PIN Default: 123456)</span></p>
       <div id="admin-login-error" class="hidden mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold"></div>
-      <form id="form-admin-login" class="space-y-4">
-        <input type="password" id="input-admin-pin" placeholder="Masukkan PIN Admin..." class="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-lg font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-academic-600" required />
-        <button type="submit" class="w-full py-3 rounded-xl bg-academic-900 hover:bg-blue-950 text-white font-bold text-sm shadow-md transition cursor-pointer">
+      <form id="form-admin-login" novalidate class="space-y-4">
+        <div class="relative">
+          <input type="password" id="input-admin-pin" autocomplete="off" placeholder="Masukkan PIN Admin..." class="w-full pl-4 pr-14 py-3 rounded-xl border border-slate-300 text-center text-lg font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-academic-600" />
+          <button type="button" id="btn-toggle-pin" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[11px] font-bold text-slate-500 hover:text-academic-900 hover:bg-slate-100 cursor-pointer">
+            Lihat
+          </button>
+        </div>
+        <button type="submit" id="btn-submit-admin-login" class="w-full py-3 rounded-xl bg-academic-900 hover:bg-blue-950 text-white font-bold text-sm shadow-md transition cursor-pointer">
           Buka Dashboard Admin
+        </button>
+        <button type="button" id="btn-demo-admin-quick" class="hidden w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition cursor-pointer">
+          Masuk Cepat Admin (Mode Simulasi: 123456)
         </button>
       </form>
     </div>
@@ -1137,7 +1145,7 @@
      * 3. STATE APLIKASI
      */
     const AppState = {
-      isGasHosted: typeof google !== 'undefined' && typeof google.script !== 'undefined',
+      isGasHosted: typeof google !== 'undefined' && typeof google.script !== 'undefined' && typeof google.script.run !== 'undefined',
       isDemoMode: false,
       demoLocked: CONFIG.DEMO_LOCKED_DEFAULT,
       verifMode: 'tgl_lahir',
@@ -1856,12 +1864,18 @@
      */
     const AdminUI = {
       openLoginModal() {
-        document.getElementById('input-admin-pin').value = '';
+        const pinInput = document.getElementById('input-admin-pin');
+        pinInput.value = '';
+        pinInput.type = 'password';
+        const toggleBtn = document.getElementById('btn-toggle-pin');
+        if (toggleBtn) toggleBtn.textContent = 'Lihat';
         document.getElementById('admin-login-error').classList.add('hidden');
+        const quickBtn = document.getElementById('btn-demo-admin-quick');
+        if (quickBtn) quickBtn.classList.toggle('hidden', !AppState.isDemoMode);
         const m = document.getElementById('modal-admin-login');
         m.classList.remove('hidden');
         m.classList.add('flex');
-        setTimeout(() => document.getElementById('input-admin-pin').focus(), 100);
+        setTimeout(() => pinInput.focus(), 100);
       },
 
       closeLoginModal() {
@@ -1896,7 +1910,9 @@
         const tbody = document.getElementById('admin-siswa-tbody');
         const q = (document.getElementById('admin-search-siswa').value || '').trim().toLowerCase();
         const list = (AppState.adminData?.students || []).filter((s) =>
-          s.nama.toLowerCase().includes(q) || s.nisn.includes(q) || s.kelas.toLowerCase().includes(q)
+          String(s.nama || '').toLowerCase().includes(q) ||
+          String(s.nisn || '').includes(q) ||
+          String(s.kelas || '').toLowerCase().includes(q)
         );
 
         tbody.innerHTML = '';
@@ -2258,64 +2274,120 @@
         UI.applySchoolMetadata(res.sekolah);
 
         // Tampilkan indikator demo bila berjalan tanpa URL GAS
+        const demoBanner = document.getElementById('demo-banner');
+        const demoQuickFill = document.getElementById('demo-quick-fill');
+        const btnToggleLock = document.getElementById('btn-toggle-demo-lock');
+
         if (AppState.isDemoMode) {
-          document.getElementById('demo-banner').classList.remove('hidden');
-          document.getElementById('demo-quick-fill').classList.remove('hidden');
-          const toggleBtn = document.getElementById('btn-toggle-demo-lock');
-          toggleBtn.textContent = AppState.demoLocked ? 'Buka Form Pencarian' : 'Uji Tampilan Countdown';
+          if (demoBanner) demoBanner.classList.remove('hidden');
+          if (demoQuickFill) demoQuickFill.classList.remove('hidden');
+          if (btnToggleLock) {
+            btnToggleLock.textContent = AppState.demoLocked ? 'Uji Tampilan Form' : 'Uji Tampilan Countdown';
+          }
+        } else {
+          if (demoBanner) demoBanner.classList.add('hidden');
+          if (demoQuickFill) demoQuickFill.classList.add('hidden');
         }
 
-        if (res.status === 'LOCKED') {
+        if (res.status === 'LOCKED' && res.remainingMs > 0) {
           UI.renderCountdown(res.remainingMs, res.openTimeFormatted);
         } else {
           if (AppState.countdownTimer) clearInterval(AppState.countdownTimer);
           UI.showSection('section-search');
         }
       } catch (err) {
-        console.error(err);
+        console.error('initApp error:', err);
+        UI.showToast('Gagal terhubung ke server sekolah. Menampilkan formulir utama.', 'error');
         UI.showSection('section-search');
-        UI.showSearchAlert('Gagal terhubung ke server sekolah. Periksa koneksi internet Anda atau coba muat ulang halaman.', 'error');
       } finally {
         UI.toggleLoading(false);
       }
     }
 
     function copySklIdToClipboard() {
-      const sklText = document.getElementById('res-skl-id').textContent;
+      const sklEl = document.getElementById('res-skl-id');
+      const btn = document.getElementById('btn-copy-skl');
+      if (!sklEl) return;
+      const text = sklEl.textContent.trim();
+
       const tempInput = document.createElement('textarea');
-      tempInput.value = sklText;
+      tempInput.value = text;
       tempInput.style.position = 'fixed';
       tempInput.style.opacity = '0';
       document.body.appendChild(tempInput);
       tempInput.select();
       try {
         document.execCommand('copy');
-        const btn = document.getElementById('btn-copy-skl');
-        btn.textContent = 'Tersalin!';
+        if (btn) {
+          btn.textContent = 'Tersalin!';
+          setTimeout(() => { btn.textContent = 'Salin'; }, 2000);
+        }
         UI.showToast('Nomor Registrasi SKL berhasil disalin.', 'success');
-        setTimeout(() => { btn.textContent = 'Salin'; }, 2000);
-      } catch (e) {
-        UI.showToast('Gagal menyalin nomor registrasi.', 'error');
+      } catch (err) {
+        UI.showToast('Gagal menyalin Nomor Registrasi.', 'error');
       } finally {
         document.body.removeChild(tempInput);
       }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    function bindEvent(id, event, handler) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener(event, handler);
+    }
+
+    async function performAdminLogin(pinValue) {
+      const pin = String(pinValue || '').trim();
+      const errBox = document.getElementById('admin-login-error');
+      errBox.classList.add('hidden');
+
+      if (!pin) {
+        errBox.textContent = 'Silakan masukkan PIN Admin terlebih dahulu.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      UI.toggleLoading(true, 'Memverifikasi PIN Admin...');
+      try {
+        const res = await ApiService.adminLogin(pin);
+        if (!res || !res.success) {
+          let msg = res?.message || 'PIN tidak valid.';
+          if (msg.toLowerCase().includes('aksi tidak dikenali')) {
+            msg = 'Backend Google Apps Script masih versi lama. Lakukan Deploy > Kelola deployment > Edit > Versi baru di GAS.';
+          }
+          errBox.textContent = msg;
+          errBox.classList.remove('hidden');
+          return;
+        }
+        AppState.adminPin = pin;
+        AdminUI.closeLoginModal();
+        AdminUI.renderDashboard(res.data);
+        UI.showToast('Berhasil masuk ke Panel Admin.', 'success');
+      } catch (err) {
+        console.error('Admin login error:', err);
+        errBox.textContent = `Gagal masuk Panel Admin: ${err?.message || 'Periksa koneksi atau deployment GAS.'}`;
+        errBox.classList.remove('hidden');
+      } finally {
+        UI.toggleLoading(false);
+      }
+    }
+
+    function bootstrapApp() {
       // Mulai aplikasi
       initApp();
 
       // Input NISN: Hanya angka & counter real-time
       const inputNisn = document.getElementById('input-nisn');
       const nisnCounter = document.getElementById('nisn-counter');
-      inputNisn.addEventListener('input', (e) => {
-        const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-        e.target.value = cleaned;
-        nisnCounter.textContent = `${cleaned.length}/10 digit`;
-        nisnCounter.className = cleaned.length === 10
-          ? 'text-xs font-bold text-emerald-600'
-          : 'text-xs font-semibold text-slate-400';
-      });
+      if (inputNisn && nisnCounter) {
+        inputNisn.addEventListener('input', (e) => {
+          const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
+          e.target.value = cleaned;
+          nisnCounter.textContent = `${cleaned.length}/10 digit`;
+          nisnCounter.className = cleaned.length === 10
+            ? 'text-xs font-bold text-emerald-600'
+            : 'text-xs font-semibold text-slate-400';
+        });
+      }
 
       // Switch Tab Metode Verifikasi (Tanggal Lahir / Nomor Peserta)
       document.querySelectorAll('.verif-tab').forEach((btn) => {
@@ -2432,7 +2504,7 @@
       });
 
       // ==================== EVENT LISTENERS PANEL ADMIN ====================
-      document.getElementById('btn-open-admin').addEventListener('click', () => {
+      bindEvent('btn-open-admin', 'click', () => {
         if (AppState.adminPin && AppState.adminData) {
           AdminUI.renderDashboard(AppState.adminData);
         } else {
@@ -2440,34 +2512,29 @@
         }
       });
 
-      document.getElementById('btn-close-login').addEventListener('click', () => AdminUI.closeLoginModal());
+      bindEvent('btn-close-login', 'click', () => AdminUI.closeLoginModal());
 
-      document.getElementById('form-admin-login').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const pin = document.getElementById('input-admin-pin').value.trim();
-        const errBox = document.getElementById('admin-login-error');
-        errBox.classList.add('hidden');
-        UI.toggleLoading(true, 'Memverifikasi PIN Admin...');
-        try {
-          const res = await ApiService.adminLogin(pin);
-          if (!res || !res.success) {
-            errBox.textContent = res?.message || 'PIN tidak valid.';
-            errBox.classList.remove('hidden');
-            return;
-          }
-          AppState.adminPin = pin;
-          AdminUI.closeLoginModal();
-          AdminUI.renderDashboard(res.data);
-          UI.showToast('Berhasil masuk ke Panel Admin.', 'success');
-        } catch (err) {
-          errBox.textContent = 'Gagal terhubung ke server.';
-          errBox.classList.remove('hidden');
-        } finally {
-          UI.toggleLoading(false);
-        }
+      bindEvent('btn-toggle-pin', 'click', () => {
+        const inp = document.getElementById('input-admin-pin');
+        const btn = document.getElementById('btn-toggle-pin');
+        if (!inp || !btn) return;
+        const isPass = inp.type === 'password';
+        inp.type = isPass ? 'text' : 'password';
+        btn.textContent = isPass ? 'Tutup' : 'Lihat';
       });
 
-      document.getElementById('btn-admin-logout').addEventListener('click', () => {
+      bindEvent('btn-demo-admin-quick', 'click', () => {
+        document.getElementById('input-admin-pin').value = DEMO_DB.adminPin;
+        performAdminLogin(DEMO_DB.adminPin);
+      });
+
+      bindEvent('form-admin-login', 'submit', async (e) => {
+        e.preventDefault();
+        const pin = document.getElementById('input-admin-pin').value;
+        await performAdminLogin(pin);
+      });
+
+      bindEvent('btn-admin-logout', 'click', () => {
         AppState.adminPin = '';
         AppState.adminData = null;
         initApp();
@@ -2649,7 +2716,13 @@
           UI.toggleLoading(false);
         }
       });
-    });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
   </script>
 </body>
 </html>
