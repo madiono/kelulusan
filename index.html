@@ -645,6 +645,26 @@
               <label class="block text-xs font-bold text-slate-700 mb-1">Kontak Panitia / Operator</label>
               <input type="text" id="set-kontak" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" required />
             </div>
+            <div class="sm:col-span-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+              <label class="block text-xs font-extrabold text-academic-900 mb-2">Logo Sekolah (Tampil di Header &amp; Kop Surat SKL PDF)</label>
+              <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
+                <div id="set-logo-preview" class="w-14 h-14 rounded-xl bg-gradient-to-br from-academic-900 to-academic-600 flex items-center justify-center text-white shadow-sm shrink-0 overflow-hidden border border-slate-200">
+                  <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                  </svg>
+                </div>
+                <div class="flex-1 w-full space-y-1.5">
+                  <div class="flex gap-2">
+                    <input type="url" id="set-logo-url" placeholder="Tempel URL gambar logo (.png/.jpg) atau link Google Drive..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+                    <button type="button" id="btn-reset-logo" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-xs font-bold shrink-0 cursor-pointer">
+                      Reset
+                    </button>
+                  </div>
+                  <p class="text-[11px] text-slate-500">Mendukung URL gambar langsung maupun link berbagi Google Drive (pastikan akses file Drive diatur ke <em>Siapa saja yang memiliki link</em>).</p>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="flex justify-end pt-2">
@@ -876,7 +896,7 @@
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 6px;">
         <tr>
           <td style="width: 72px; vertical-align: middle; text-align: center;">
-            <div style="width: 60px; height: 60px; border: 2px solid #1E3A8A; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #1E3A8A; font-weight: bold; font-size: 11px; font-family: sans-serif;">
+            <div id="pdf-logo-container" style="width: 60px; height: 60px; border: 2px solid #1E3A8A; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #1E3A8A; font-weight: bold; font-size: 11px; font-family: sans-serif; overflow: hidden;">
               SMP
             </div>
           </td>
@@ -1015,7 +1035,7 @@
      * Jika dibiarkan kosong (''), aplikasi otomatis berjalan di Mode Demo / Simulasi.
      */
     const CONFIG = {
-      GAS_URL: 'https://script.google.com/a/macros/guru.smp.belajar.id/s/AKfycbwCVsseUPTi5oHk86oRM8vSW5SVXcYxf4XAjWwWgUrAqsGL_hd-uezUuG3cjUtNU64H/exec', // Contoh: 'https://script.google.com/macros/s/AKfycbxxxx/exec'
+      GAS_URL: '', // Contoh: 'https://script.google.com/macros/s/AKfycbxxxx/exec'
       DEMO_LOCKED_DEFAULT: false // Ubah ke true jika ingin default demo dimulai dari Countdown
     };
 
@@ -1179,6 +1199,17 @@
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      },
+
+      normalizeLogoUrl(url) {
+        const raw = String(url || '').trim();
+        if (!raw) return '';
+        // Otomatis konversi link Google Drive (file/d/ID atau open?id=ID) menjadi direct image URL
+        const driveMatch = raw.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=[^&]+&)?id=)([a-zA-Z0-9_-]+)/);
+        if (driveMatch && driveMatch[1]) {
+          return `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
+        }
+        return raw;
       }
     };
 
@@ -1335,6 +1366,7 @@
               nipKepsek: DEMO_DB.sekolah.nipKepsek,
               nomorSurat: DEMO_DB.sekolah.nomorSurat,
               kontakPanitia: DEMO_DB.sekolah.kontakPanitia,
+              logoUrl: DEMO_DB.sekolah.logoUrl || '',
               adminPin: DEMO_DB.adminPin
             }
           }
@@ -1417,6 +1449,7 @@
         DEMO_DB.sekolah.nipKepsek = settings.nipKepsek;
         DEMO_DB.sekolah.nomorSurat = settings.nomorSurat;
         DEMO_DB.sekolah.kontakPanitia = settings.kontakPanitia;
+        DEMO_DB.sekolah.logoUrl = settings.logoUrl || '';
         DEMO_DB.waktuBuka = settings.waktuBuka;
         DEMO_DB.adminPin = settings.adminPin;
         AppState.demoLocked = new Date(settings.waktuBuka).getTime() > Date.now();
@@ -1523,10 +1556,15 @@
         setText('footer-kontak', sekolah.kontakPanitia);
         setText('footer-year', new Date().getFullYear());
 
-        if (sekolah.logoUrl) {
-          const logoBox = document.getElementById('school-logo-container');
-          if (logoBox) {
-            logoBox.innerHTML = `<img src="${Formatter.escapeHtml(sekolah.logoUrl)}" alt="Logo Sekolah" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<span class=font-bold>SMP</span>'" />`;
+        const logoBox = document.getElementById('school-logo-container');
+        if (logoBox) {
+          const cleanLogo = Formatter.normalizeLogoUrl(sekolah.logoUrl);
+          if (cleanLogo) {
+            logoBox.className = 'w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm shrink-0 overflow-hidden';
+            logoBox.innerHTML = `<img src="${Formatter.escapeHtml(cleanLogo)}" alt="Logo Sekolah" class="w-full h-full object-contain p-0.5" onerror="this.parentElement.innerHTML='<span class=\\'text-xs font-extrabold text-academic-900\\'>SMP</span>'" />`;
+          } else {
+            logoBox.className = 'w-11 h-11 rounded-xl bg-gradient-to-br from-academic-900 to-academic-600 flex items-center justify-center text-white shadow-md shadow-blue-900/20 shrink-0 overflow-hidden';
+            logoBox.innerHTML = `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" /></svg>`;
           }
         }
       },
@@ -1731,6 +1769,17 @@
     const PdfExporter = {
       populateTemplate(data, ttlFormatted) {
         const { siswa, nilai, ringkasan, sekolah, sklId, timestampWIB } = data;
+        const pdfLogoBox = document.getElementById('pdf-logo-container');
+        if (pdfLogoBox) {
+          const cleanLogo = Formatter.normalizeLogoUrl(sekolah.logoUrl);
+          if (cleanLogo) {
+            pdfLogoBox.style.border = 'none';
+            pdfLogoBox.innerHTML = `<img src="${Formatter.escapeHtml(cleanLogo)}" alt="Logo" crossorigin="anonymous" style="width: 60px; height: 60px; object-fit: contain;" onerror="this.parentElement.style.border='2px solid #1E3A8A';this.parentElement.innerHTML='SMP'" />`;
+          } else {
+            pdfLogoBox.style.border = '2px solid #1E3A8A';
+            pdfLogoBox.innerHTML = 'SMP';
+          }
+        }
         document.getElementById('pdf-pemda').textContent = sekolah.pemerintahDaerah || '';
         document.getElementById('pdf-dinas').textContent = sekolah.dinasPendidikan || '';
         document.getElementById('pdf-sekolah').textContent = sekolah.nama || '';
@@ -1896,267 +1945,21 @@
         document.getElementById('set-nip').value = s.nipKepsek || '';
         document.getElementById('set-nomor-surat').value = s.nomorSurat || '';
         document.getElementById('set-kontak').value = s.kontakPanitia || '';
+        document.getElementById('set-logo-url').value = s.logoUrl || '';
         document.getElementById('set-admin-pin').value = s.adminPin || AppState.adminPin;
+        this.updateLogoPreview(s.logoUrl || '');
       },
 
-      renderLogsTable(logs) {
-        const tbody = document.getElementById('admin-logs-tbody');
-        tbody.innerHTML = '';
-        if (!logs.length) {
-          tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada riwayat siswa yang mengecek kelulusan.</td></tr>';
-          return;
-        }
-        logs.forEach((l) => {
-          const tr = document.createElement('tr');
-          tr.className = 'hover:bg-slate-50/80';
-          tr.innerHTML = `
-            <td class="py-2.5 px-4 text-slate-600 font-medium">${Formatter.escapeHtml(l.waktu)}</td>
-            <td class="py-2.5 px-4 font-mono text-xs text-academic-900 font-bold">${Formatter.escapeHtml(l.sklId)}</td>
-            <td class="py-2.5 px-4 font-mono text-xs">${Formatter.escapeHtml(l.nisn)}</td>
-            <td class="py-2.5 px-4 font-semibold text-slate-800">${Formatter.escapeHtml(l.nama)}</td>
-            <td class="py-2.5 px-4 text-center font-bold text-xs">${Formatter.escapeHtml(l.status)}</td>
-          `;
-          tbody.appendChild(tr);
-        });
-      },
-
-      openStudentModal(student = null) {
-        const grid = document.getElementById('crud-mapel-grid');
-        grid.innerHTML = '';
-        DEMO_DB.mapelMeta.forEach((m) => {
-          const val = student && student.nilai && student.nilai[m.key] !== undefined ? student.nilai[m.key] : '';
-          const div = document.createElement('div');
-          div.innerHTML = `
-            <label class="block text-[11px] font-bold text-slate-600 truncate mb-1" title="${Formatter.escapeHtml(m.nama)}">${Formatter.escapeHtml(m.nama)}</label>
-            <input type="number" min="0" max="100" step="0.01" data-mapel-key="${m.key}" value="${val}" placeholder="0-100" class="crud-mapel-input w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800" />
-          `;
-          grid.appendChild(div);
-        });
-
-        document.getElementById('modal-student-title').textContent = student ? 'Edit Data Siswa' : 'Tambah Siswa Baru';
-        document.getElementById('crud-original-nisn').value = student ? student.nisn : '';
-        document.getElementById('crud-nisn').value = student ? student.nisn : '';
-        document.getElementById('crud-nopes').value = student ? student.noPeserta : '';
-        document.getElementById('crud-nama').value = student ? student.nama : '';
-        document.getElementById('crud-kelas').value = student ? student.kelas : 'IX-A';
-        document.getElementById('crud-status').value = student ? student.status : 'LULUS';
-        document.getElementById('crud-tempat').value = student ? student.tempatLahir : '';
-        document.getElementById('crud-tgl').value = student ? student.tanggalLahir : '';
-        document.getElementById('crud-catatan').value = student ? student.catatan : '';
-
-        const m = document.getElementById('modal-student-form');
-        m.classList.remove('hidden');
-        m.classList.add('flex');
-      },
-
-      closeStudentModal() {
-        const m = document.getElementById('modal-student-form');
-        m.classList.add('hidden');
-        m.classList.remove('flex');
-      }
-    };
-
-    /**
-     * 7C. MODUL IMPOR EXCEL & CSV (SheetJS)
-     */
-    const ExcelImporter = {
-      parsedStudents: [],
-
-      TEMPLATE_HEADERS: [
-        'NISN', 'No_Peserta', 'Nama_Lengkap', 'Kelas', 'Tempat_Lahir', 'Tanggal_Lahir',
-        'Status', 'Catatan_Sekolah',
-        'nilai_pai', 'nilai_ppkn', 'nilai_bindo', 'nilai_mtk', 'nilai_ipa',
-        'nilai_ips', 'nilai_bing', 'nilai_pjok', 'nilai_inf', 'nilai_sbk', 'nilai_mulok'
-      ],
-
-      SAMPLE_ROWS: [
-        [
-          '0102345683', '26-01-006', 'Farhan Maulana', 'IX-A', 'Kudus', '2011-05-12',
-          'LULUS', 'Selamat atas kelulusanmu! Teruslah berprestasi.',
-          90, 88, 91, 87, 89, 86, 90, 92, 93, 89, 87
-        ],
-        [
-          '0102345684', '26-01-007', 'Gita Permata Sari', 'IX-B', 'Pati', '2011-09-20',
-          'LULUS', 'Pertahankan semangat belajar di jenjang selanjutnya.',
-          94, 92, 95, 90, 91, 90, 92, 88, 91, 93, 90
-        ]
-      ],
-
-      openModal() {
-        this.resetState();
-        const m = document.getElementById('modal-import-excel');
-        m.classList.remove('hidden');
-        m.classList.add('flex');
-      },
-
-      closeModal() {
-        const m = document.getElementById('modal-import-excel');
-        m.classList.add('hidden');
-        m.classList.remove('flex');
-      },
-
-      resetState() {
-        this.parsedStudents = [];
-        document.getElementById('input-import-file').value = '';
-        document.getElementById('import-file-name').textContent = 'Format: .xlsx, .xls, .csv';
-        document.getElementById('import-preview-container').classList.add('hidden');
-        document.getElementById('import-error-list').classList.add('hidden');
-        document.getElementById('btn-confirm-import').disabled = true;
-      },
-
-      downloadTemplateXlsx() {
-        if (typeof XLSX === 'undefined') {
-          UI.showToast('Library Excel belum termuat. Gunakan Template CSV.', 'warning');
-          return;
-        }
-        const aoa = [this.TEMPLATE_HEADERS, ...this.SAMPLE_ROWS];
-        const ws = XLSX.utils.aoa_to_sheet(aoa);
-        // Set lebar kolom agar rapi saat dibuka di Excel
-        ws['!cols'] = this.TEMPLATE_HEADERS.map((h) => ({ wch: Math.max(14, h.length + 3) }));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'DataSiswa');
-        XLSX.writeFile(wb, 'Template_Data_Kelulusan_SMP.xlsx');
-        UI.showToast('Template Excel (.xlsx) berhasil diunduh.', 'success');
-      },
-
-      downloadTemplateCsv() {
-        const rows = [this.TEMPLATE_HEADERS, ...this.SAMPLE_ROWS];
-        const csvContent = rows
-          .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-          .join('\r\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Template_Data_Kelulusan_SMP.csv';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        UI.showToast('Template CSV (.csv) berhasil diunduh.', 'success');
-      },
-
-      normalizeDate(val) {
-        if (val === null || val === undefined || val === '') return '';
-        // Jika angka serial date Excel (contoh: 40648)
-        if (typeof val === 'number' && val > 20000 && val < 80000) {
-          const utcDays = Math.floor(val - 25569);
-          const d = new Date(utcDays * 86400 * 1000);
-          const y = d.getUTCFullYear();
-          const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-          const day = String(d.getUTCDate()).padStart(2, '0');
-          return `${y}-${m}-${day}`;
-        }
-        const s = String(val).trim();
-        // Format YYYY-MM-DD
-        if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) {
-          const [y, m, d] = s.slice(0, 10).split('-');
-          return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-        }
-        // Format DD/MM/YYYY atau DD-MM-YYYY
-        const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-        if (dmy) {
-          return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-        }
-        return s.slice(0, 10);
-      },
-
-      normalizeNisn(val) {
-        let digits = String(val ?? '').replace(/\D/g, '').trim();
-        // Jika Excel menghapus angka 0 di depan sehingga jadi 9 digit
-        if (digits.length === 9) digits = '0' + digits;
-        return digits;
-      },
-
-      parseScore(val) {
-        if (val === '' || val === null || val === undefined) return '';
-        const num = Number(String(val).replace(',', '.'));
-        if (isNaN(num)) return '';
-        return Math.max(0, Math.min(100, num));
-      },
-
-      async handleFileChange(file) {
-        if (!file) return;
-        document.getElementById('import-file-name').textContent = file.name;
-
-        if (typeof XLSX === 'undefined') {
-          UI.showToast('Library pembaca Excel tidak tersedia.', 'error');
-          return;
-        }
-
-        try {
-          const buffer = await file.arrayBuffer();
-          const wb = XLSX.read(buffer, { type: 'array', raw: true });
-          const firstSheet = wb.Sheets[wb.SheetNames[0]];
-          const rawRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
-
-          if (!rawRows.length) {
-            UI.showToast('File kosong atau tidak memiliki baris data.', 'warning');
-            return;
-          }
-
-          const validList = [];
-          const errors = [];
-
-          rawRows.forEach((raw, idx) => {
-            const rowNum = idx + 2;
-            // Buat map header case-insensitive tanpa spasi berlebih
-            const norm = {};
-            Object.keys(raw).forEach((k) => {
-              norm[k.toLowerCase().replace(/[\s\.]+/g, '_').trim()] = raw[k];
-            });
-
-            const nisn = this.normalizeNisn(norm.nisn);
-            const nama = String(norm.nama_lengkap || norm.nama || '').trim();
-            const noPeserta = String(norm.no_peserta || norm.nomor_peserta || '-').trim();
-            const kelas = String(norm.kelas || 'IX').trim();
-            const tempatLahir = String(norm.tempat_lahir || '-').trim();
-            const tanggalLahir = this.normalizeDate(norm.tanggal_lahir || norm.tgl_lahir);
-            let status = String(norm.status || norm.status_kelulusan || 'LULUS').trim().toUpperCase();
-            if (!['LULUS', 'DITUNDA', 'TIDAK LULUS'].includes(status)) status = 'LULUS';
-            const catatan = String(norm.catatan_sekolah || norm.catatan || '').trim();
-
-            if (!/^\d{10}$/.test(nisn)) {
-              errors.push(`Baris ${rowNum}: NISN "${raw.NISN || ''}" tidak valid (wajib 10 digit angka).`);
-              return;
-            }
-            if (!nama) {
-              errors.push(`Baris ${rowNum}: Nama Lengkap kosong.`);
-              return;
-            }
-
-            const nilai = {
-              pai: this.parseScore(norm.nilai_pai ?? norm.pai),
-              ppkn: this.parseScore(norm.nilai_ppkn ?? norm.ppkn ?? norm.pancasila),
-              bindo: this.parseScore(norm.nilai_bindo ?? norm.bindo ?? norm.bahasa_indonesia),
-              mtk: this.parseScore(norm.nilai_mtk ?? norm.mtk ?? norm.matematika),
-              ipa: this.parseScore(norm.nilai_ipa ?? norm.ipa),
-              ips: this.parseScore(norm.nilai_ips ?? norm.ips),
-              bing: this.parseScore(norm.nilai_bing ?? norm.bing ?? norm.bahasa_inggris),
-              pjok: this.parseScore(norm.nilai_pjok ?? norm.pjok),
-              inf: this.parseScore(norm.nilai_inf ?? norm.inf ?? norm.informatika),
-              sbk: this.parseScore(norm.nilai_sbk ?? norm.sbk ?? norm.seni_budaya),
-              mulok: this.parseScore(norm.nilai_mulok ?? norm.mulok)
-            };
-
-            validList.push({
-              nisn,
-              noPeserta,
-              nama,
-              kelas,
-              tempatLahir,
-              tanggalLahir,
-              status,
-              catatan,
-              nilai
-            });
-          });
-
-          this.parsedStudents = validList;
-          this.renderPreview(validList, errors);
-        } catch (err) {
-          console.error(err);
-          UI.showToast('Gagal membaca file. Pastikan format Excel/CSV benar.', 'error');
+      updateLogoPreview(url) {
+        const preview = document.getElementById('set-logo-preview');
+        if (!preview) return;
+        const cleanLogo = Formatter.normalizeLogoUrl(url);
+        if (cleanLogo) {
+          preview.className = 'w-14 h-14 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm shrink-0 overflow-hidden';
+          preview.innerHTML = `<img src="${Formatter.escapeHtml(cleanLogo)}" alt="Preview Logo" class="w-full h-full object-contain p-1" onerror="this.parentElement.innerHTML='<span class=\\'text-[10px] font-bold text-red-500 text-center px-1\\'>URL Salah</span>'" />`;
+        } else {
+          preview.className = 'w-14 h-14 rounded-xl bg-gradient-to-br from-academic-900 to-academic-600 flex items-center justify-center text-white shadow-sm shrink-0 overflow-hidden border border-slate-200';
+          preview.innerHTML = `<svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" /></svg>`;
         }
       },
 
@@ -2568,6 +2371,15 @@
       });
 
       // Simpan Pengaturan & Jadwal Countdown
+      document.getElementById('set-logo-url').addEventListener('input', (e) => {
+        AdminUI.updateLogoPreview(e.target.value);
+      });
+
+      document.getElementById('btn-reset-logo').addEventListener('click', () => {
+        document.getElementById('set-logo-url').value = '';
+        AdminUI.updateLogoPreview('');
+      });
+
       document.getElementById('form-admin-settings').addEventListener('submit', async (e) => {
         e.preventDefault();
         const rawDt = document.getElementById('set-waktu-buka').value;
@@ -2582,6 +2394,7 @@
           nipKepsek: document.getElementById('set-nip').value.trim(),
           nomorSurat: document.getElementById('set-nomor-surat').value.trim(),
           kontakPanitia: document.getElementById('set-kontak').value.trim(),
+          logoUrl: Formatter.normalizeLogoUrl(document.getElementById('set-logo-url').value),
           adminPin: newPin
         };
 
